@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>لوحة تفعيل الاشتراكات</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#17231f;--mute:#5d6b65;--line:#dbe3de;--pri:#0f5c4d;--bad:#b3392f;--ok:#237a4b;--acc:#c8872b}
+@media (prefers-color-scheme:dark){:root{--bg:#121816;--card:#1a2320;--ink:#e8f0ec;--mute:#9fb0a8;--line:#2c3a35;--pri:#4fc3a8;--bad:#e06a5f;--ok:#4cc58a;--acc:#e0a24a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.7 Tajawal,system-ui,sans-serif}
+header{background:var(--pri);color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:19px;font-weight:800}
+main{max-width:980px;margin:16px auto;padding:0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+label{display:block;margin:8px 0;font-weight:500}
+input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:var(--pri);color:#fff;font-weight:700}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.bad{background:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+.err{color:var(--bad);min-height:22px;font-size:13px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle;white-space:nowrap}
+th{color:var(--mute);font-weight:500;font-size:13px}
+.tag{display:inline-block;padding:1px 10px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid currentColor}
+.t-active{color:var(--ok)}.t-pending{color:var(--acc)}.t-suspended,.t-expired{color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<header><h1>لوحة تفعيل الاشتراكات</h1></header>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB=window.supabase.createClient('https://qfndgaxsvauygpekcmwl.supabase.co','sb_publishable_GiTDJq352_YtCD_vsBEetQ_WFUuoxik');
+const app=document.getElementById('app');
+
+function el(tag,props,...kids){
+  const e=document.createElement(tag);
+  for(const [k,v] of Object.entries(props||{})){
+    if(k==='class')e.className=v;
+    else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);
+    else e.setAttribute(k,v);
+  }
+  kids.flat().forEach(c=>e.append(c instanceof Node?c:document.createTextNode(c==null?'':String(c))));
+  return e;
+}
+const fmt=d=>d?new Date(d).toLocaleDateString('ar-SA-u-ca-gregory',{year:'numeric',month:'2-digit',day:'2-digit'}):'—';
+
+function loginView(msg){
+  const em=el('input',{type:'email',dir:'ltr',autocomplete:'email'});
+  const pw=el('input',{type:'password',dir:'ltr',autocomplete:'current-password'});
+  const er=el('div',{class:'err'},msg||'');
+  const go=async()=>{
+    er.textContent='جارٍ التحقق…';
+    const {error}=await SB.auth.signInWithPassword({email:em.value.trim(),password:pw.value});
+    if(error){er.textContent='البريد أو كلمة المرور غير صحيحة';return;}
+    start();
+  };
+  app.replaceChildren(el('div',{class:'card',style:'max-width:420px;margin:30px auto'},
+    el('h2',{style:'margin-top:0'},'دخول المشرف'),
+    el('label',{},'البريد الإلكتروني',em),
+    el('label',{},'كلمة المرور',pw),
+    er,
+    el('button',{onclick:go},'دخول')));
+}
+
+async function listView(){
+  const {data:schools,error:e1}=await SB.from('schools').select('id,name,email,created_at').order('created_at',{ascending:false});
+  const {data:subs,error:e2}=await SB.from('subscriptions').select('school_id,status,expires_at');
+  if(e1||e2){app.replaceChildren(el('div',{class:'card'},'تعذّر تحميل البيانات.'));return;}
+  const by=Object.fromEntries((subs||[]).map(s=>[s.school_id,s]));
+  const now=new Date();
+  const act=async(fn,btn)=>{btn.disabled=true;const {error}=await fn();if(error){alert('فشلت العملية: '+error.message);}listView();};
+
+  const rows=(schools||[]).map(s=>{
+    const sub=by[s.id]||{status:'pending'};
+    const expired=sub.status==='active'&&sub.expires_at&&new Date(sub.expires_at)<=now;
+    const st=expired?'expired':sub.status;
+    const label={active:'مفعّل',pending:'بانتظار التفعيل',suspended:'موقوف',expired:'منتهي'}[st];
+    const b1=el('button',{onclick:()=>{if(confirm('تفعيل/تجديد سنة كاملة لمدرسة «'+s.name+'»؟'))act(()=>SB.rpc('activate_school',{p_school_id:s.id,p_months:12}),b1);}},sub.status==='active'?'تجديد سنة':'تفعيل سنة');
+    const b2=el('button',{class:'alt bad',style:'color:#fff',onclick:()=>{if(confirm('إيقاف اشتراك «'+s.name+'»؟'))act(()=>SB.from('subscriptions').update({status:'suspended',updated_at:new Date().toISOString()}).eq('school_id',s.id),b2);}},'إيقاف');
+    if(sub.status==='suspended'||sub.status==='pending')b2.style.display='none';
+    return el('tr',{},
+      el('td',{},s.name),
+      el('td',{dir:'ltr'},s.email||''),
+      el('td',{},fmt(s.created_at)),
+      el('td',{},el('span',{class:'tag t-'+st},label)),
+      el('td',{},fmt(sub.expires_at)),
+      el('td',{},el('div',{class:'row'},b1,b2)));
+  });
+
+  app.replaceChildren(
+    el('div',{class:'card'},
+      el('div',{class:'row',style:'justify-content:space-between'},
+        el('b',{},'المدارس المسجّلة ('+rows.length+')'),
+        el('div',{class:'row'},
+          el('button',{class:'alt',style:'color:var(--ink)',onclick:listView},'تحديث'),
+          el('button',{class:'alt',style:'color:var(--ink)',onclick:async()=>{await SB.auth.signOut();loginView();}},'خروج')))),
+    el('div',{class:'card scroll'},
+      rows.length?el('table',{},
+        el('tr',{},...['المدرسة','البريد','تاريخ التسجيل','الحالة','ينتهي في',''].map(h=>el('th',{},h))),
+        ...rows):el('p',{},'لا توجد مدارس مسجّلة بعد.')));
+}
+
+async function start(){
+  const {data:{session}}=await SB.auth.getSession();
+  if(!session)return loginView();
+  const {data:ok}=await SB.rpc('is_admin');
+  if(!ok){await SB.auth.signOut();return loginView('هذا الحساب ليس مشرفًا.');}
+  listView();
+}
+start();
+</script>
+</body>
+</html>
