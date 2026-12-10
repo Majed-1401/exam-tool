@@ -563,7 +563,8 @@ async function omrRun(files){const root=omrRoot();const log=$('#omrLog');const a
   const ex=root.exams.find(e=>e.id===r.ex);if(!ex){add('⚠️ '+esc(f.name)+': الورقة تابعة لاختبار غير موجود (محذوف أو من نسخة أخرى)');continue;}
   const s=S.students.find(x=>x.uid===r.uid);if(!s){add('⚠️ '+esc(f.name)+': الطالب غير موجود في القائمة الحالية');continue;}
   ex.res[r.uid]={a:r.ans,f:f.name};okc++;per[ex.id]=(per[ex.id]||0)+1;add('✅ '+esc(f.name)+': '+esc(s.name)+' — '+esc(omrName(ex)));}catch(e){add('⚠️ '+esc(f.name)+': تعذّرت قراءة الصورة');}}
- save();add('<b>تمت معالجة '+okc+' من '+files.length+' ورقة</b>'+Object.keys(per).map(k=>' · '+esc(omrName(root.exams.find(e=>e.id===k)))+': '+per[k]).join(''));setTimeout(()=>{if(S.step===8)pOmr();},700);}
+ const topEx=Object.keys(per).sort((a,b)=>per[b]-per[a])[0];if(topEx&&root.cur!==topEx){root.cur=topEx;add('ℹ️ تم عرض نتائج اختبار «'+esc(omrName(root.exams.find(e=>e.id===topEx)))+'» لأن الأوراق تابعة له');}
+ save();add('<b>تمت معالجة '+okc+' من '+files.length+' ورقة</b>'+Object.keys(per).map(k=>' · '+esc(omrName(root.exams.find(e=>e.id===k)))+': '+per[k]).join(''));const keep=log?log.innerHTML:'';setTimeout(()=>{if(S.step===8){pOmr();const l2=$('#omrLog');if(l2)l2.innerHTML=keep;}},300);}
 function omrParseKey(txt,cfg){const mp={'أ':0,'ا':0,'إ':0,'ب':1,'ج':2,'د':3,'ه':4,'ـ':null,'a':0,'b':1,'c':2,'d':3,'e':4,'1':0,'2':1,'3':2,'4':3,'5':4};const out=[];for(const ch of String(txt).toLowerCase()){if(ch in mp&&mp[ch]!==null&&out.length<cfg.nq)out.push(mp[ch]);}return out;}
 function omrExport(){const cfg=omrCfg();const m=byId();const cm={};S.comms.forEach(c=>c.ids.forEach(id=>cm[id]=c.name));
  const rows=[['رقم الجلوس','الاسم','الصف','اللجنة','الدرجة','من','النسبة %','فارغ','متعدد'].concat(cfg.key.map((_,i)=>'س'+(i+1)))];
